@@ -2,9 +2,9 @@
 
 import * as React from 'react';
 import { useTransition } from 'react';
-import { Loader2, Zap, CameraOff } from 'lucide-react';
+import { Loader2, Zap, CameraOff, Camera } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
-import { handleViolation } from '@/app/actions';
+import { handleViolation, type ViolationInput } from '@/app/actions';
 import { Button } from '@/components/ui/button';
 import {
   Card,
@@ -14,25 +14,13 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
-import { Label } from '@/components/ui/label';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
-import { students, type Student } from '@/lib/data';
-import type { AssessViolationAndSendEmailInput } from '@/ai/flows/assess-violation-and-send-email';
+import { students } from '@/lib/data';
 import { Alert, AlertDescription, AlertTitle } from './ui/alert';
 
 export default function RealTimeMonitor() {
   const { toast } = useToast();
   const [isPending, startTransition] = useTransition();
   const [isMonitoring, setIsMonitoring] = React.useState(true);
-  const [selectedStudentId, setSelectedStudentId] = React.useState<string>(
-    students[0].id
-  );
   const [status, setStatus] = React.useState('Initializing Camera...');
   const [lastViolation, setLastViolation] = React.useState<string | null>(null);
   const [hasCameraPermission, setHasCameraPermission] =
@@ -61,7 +49,6 @@ export default function RealTimeMonitor() {
 
     const imageUri = captureFrame();
     if (!imageUri) {
-      // Don't toast here, as it would be annoying every 10s
       console.error('Could not capture frame from video.');
       return;
     }
@@ -69,8 +56,7 @@ export default function RealTimeMonitor() {
     setStatus('Assessing live frame...');
     setLastViolation(null);
 
-    const input: AssessViolationAndSendEmailInput = {
-      violationType: 'live_capture',
+    const input: ViolationInput = {
       imageUri: imageUri,
     };
 
@@ -82,7 +68,8 @@ export default function RealTimeMonitor() {
         if (result.data.emailSent) {
           toast({
             title: 'Violation Detected!',
-            description: `AI assessment: ${result.data.assessmentResult}`,
+            description: `Assessment: ${result.data.assessmentResult}`,
+            variant: 'destructive',
           });
         }
       } else {
@@ -132,7 +119,9 @@ export default function RealTimeMonitor() {
       if (monitoringIntervalRef.current) {
         clearInterval(monitoringIntervalRef.current);
       }
-      setStatus('Paused');
+      if (hasCameraPermission) {
+        setStatus('Paused');
+      }
     }
 
     return () => {
@@ -141,54 +130,7 @@ export default function RealTimeMonitor() {
       }
     };
   }, [isMonitoring, hasCameraPermission, assessLiveFrame]);
-
-  const onSimulate = (
-    violationType: 'no_id' | 'unknown_person'
-  ) => {
-    let imageUri: string | null =
-      'https://picsum.photos/seed/violation-sim/400/300';
-    let student: Student | undefined = students.find(
-      s => s.id === selectedStudentId
-    );
-
-    setStatus(
-      `Simulating '${
-        violationType === 'no_id' ? 'No ID' : 'Unknown Person'
-      }'...`
-    );
-
-    setLastViolation(null);
-
-    const input: AssessViolationAndSendEmailInput = {
-      violationType: violationType,
-      imageUri: imageUri,
-      studentName: violationType === 'no_id' ? student?.name : undefined,
-      confidenceLevel: violationType === 'no_id' ? 0.95 : undefined,
-    };
-
-    startTransition(async () => {
-      const result = await handleViolation(input);
-      if (result.success && result.data) {
-        setStatus(isMonitoring ? 'Monitoring...' : 'Paused');
-        setLastViolation(result.data.assessmentResult);
-        toast({
-          title: 'AI Assessment Complete',
-          description: result.data.emailSent
-            ? `Violation assessed. Email sent to disciplinary team.`
-            : `Violation assessed. AI determined it did not warrant an email.`,
-          variant: result.data.emailSent ? 'default' : 'destructive',
-        });
-      } else {
-        setStatus('Error during simulation.');
-        toast({
-          title: 'Error',
-          description: result.error,
-          variant: 'destructive',
-        });
-      }
-    });
-  };
-
+  
   return (
     <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
       <Card className="lg:col-span-2">
@@ -209,6 +151,7 @@ export default function RealTimeMonitor() {
           </div>
           {hasCameraPermission === false && (
             <Alert variant="destructive" className="mt-4">
+              <CameraOff className="h-4 w-4" />
               <AlertTitle>Camera Access Required</AlertTitle>
               <AlertDescription>
                 Please allow camera access in your browser settings to use this
@@ -223,8 +166,7 @@ export default function RealTimeMonitor() {
         <CardHeader>
           <CardTitle>System Status & Actions</CardTitle>
           <CardDescription>
-            Live monitoring is active. You can also simulate specific
-            violations.
+            Live monitoring is active.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -235,32 +177,11 @@ export default function RealTimeMonitor() {
               {status}
             </span>
           </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="student-select">
-              Select Student for 'No ID' Simulation
-            </Label>
-            <Select
-              value={selectedStudentId}
-              onValueChange={setSelectedStudentId}
-            >
-              <SelectTrigger id="student-select">
-                <SelectValue placeholder="Select a student" />
-              </SelectTrigger>
-              <SelectContent>
-                {students.map((student: Student) => (
-                  <SelectItem key={student.id} value={student.id}>
-                    {student.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
+          
           {lastViolation && (
             <div className="rounded-lg border border-accent/50 bg-accent/10 p-3 text-sm">
               <p className="font-semibold text-accent-foreground/80">
-                Last AI Assessment:
+                Last Assessment:
               </p>
               <p className="text-muted-foreground">{lastViolation}</p>
             </div>
@@ -270,36 +191,20 @@ export default function RealTimeMonitor() {
           <Button
             className="w-full"
             onClick={() => setIsMonitoring(!isMonitoring)}
-            disabled={!hasCameraPermission}
+            disabled={!hasCameraPermission || isPending}
             variant={isMonitoring ? 'destructive' : 'default'}
           >
             {isMonitoring ? (
               <CameraOff className="mr-2 h-4 w-4" />
             ) : (
-              <Loader2 className="mr-2 h-4 w-4" />
+              <Camera className="mr-2 h-4 w-4" />
             )}
             {isMonitoring ? 'Pause Monitoring' : 'Resume Monitoring'}
-          </Button>
-          <Button
-            className="w-full"
-            variant="secondary"
-            onClick={() => onSimulate('no_id')}
-            disabled={isPending}
-          >
-            <Zap className="mr-2 h-4 w-4" />
-            Simulate 'No ID' Violation
-          </Button>
-          <Button
-            className="w-full"
-            variant="secondary"
-            onClick={() => onSimulate('unknown_person')}
-            disabled={isPending}
-          >
-            <Zap className="mr-2 h-4 w-4" />
-            Simulate 'Unknown Person'
           </Button>
         </CardFooter>
       </Card>
     </div>
   );
 }
+
+    
