@@ -2,7 +2,7 @@
 
 import * as React from 'react';
 import { useTransition } from 'react';
-import { Loader2, Zap, Camera } from 'lucide-react';
+import { Loader2, Zap, CameraOff } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { handleViolation } from '@/app/actions';
 import { Button } from '@/components/ui/button';
@@ -29,40 +29,18 @@ import { Alert, AlertDescription, AlertTitle } from './ui/alert';
 export default function RealTimeMonitor() {
   const { toast } = useToast();
   const [isPending, startTransition] = useTransition();
+  const [isMonitoring, setIsMonitoring] = React.useState(true);
   const [selectedStudentId, setSelectedStudentId] = React.useState<string>(
     students[0].id
   );
   const [status, setStatus] = React.useState('Initializing Camera...');
   const [lastViolation, setLastViolation] = React.useState<string | null>(null);
-  const [hasCameraPermission, setHasCameraPermission] = React.useState<boolean | null>(null);
+  const [hasCameraPermission, setHasCameraPermission] =
+    React.useState<boolean | null>(null);
   const videoRef = React.useRef<HTMLVideoElement>(null);
   const canvasRef = React.useRef<HTMLCanvasElement>(null);
+  const monitoringIntervalRef = React.useRef<NodeJS.Timeout | null>(null);
 
-  React.useEffect(() => {
-    const getCameraPermission = async () => {
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({ video: true });
-        setHasCameraPermission(true);
-
-        if (videoRef.current) {
-          videoRef.current.srcObject = stream;
-        }
-        setStatus('Monitoring...');
-      } catch (error) {
-        console.error('Error accessing camera:', error);
-        setHasCameraPermission(false);
-        setStatus('Camera permission denied.');
-        toast({
-          variant: 'destructive',
-          title: 'Camera Access Denied',
-          description: 'Please enable camera permissions in your browser settings to use this feature.',
-        });
-      }
-    };
-
-    getCameraPermission();
-  }, [toast]);
-  
   const captureFrame = (): string | null => {
     if (videoRef.current && canvasRef.current) {
       const video = videoRef.current;
@@ -78,40 +56,120 @@ export default function RealTimeMonitor() {
     return null;
   };
 
+  const assessLiveFrame = React.useCallback(() => {
+    if (isPending || !isMonitoring) return;
 
-  const onSimulate = (violationType: 'no_id' | 'unknown_person' | 'live_capture') => {
-    let imageUri: string | null = 'https://picsum.photos/seed/violation-sim/400/300';
-    let student: Student | undefined = students.find(s => s.id === selectedStudentId);
-    let finalViolationType: 'no_id' | 'unknown_person' | 'live_capture' = violationType;
-
-    if (violationType === 'live_capture') {
-        imageUri = captureFrame();
-        if (!imageUri) {
-            toast({
-                title: 'Error',
-                description: 'Could not capture frame from video.',
-                variant: 'destructive',
-            });
-            return;
-        }
-        setStatus("Simulating 'Live Capture'...");
-    } else {
-        setStatus(`Simulating '${violationType === 'no_id' ? 'No ID' : 'Unknown Person'}'...`);
+    const imageUri = captureFrame();
+    if (!imageUri) {
+      // Don't toast here, as it would be annoying every 10s
+      console.error('Could not capture frame from video.');
+      return;
     }
 
+    setStatus('Assessing live frame...');
     setLastViolation(null);
 
     const input: AssessViolationAndSendEmailInput = {
-      violationType: finalViolationType,
+      violationType: 'live_capture',
       imageUri: imageUri,
-      studentName: finalViolationType === 'no_id' ? student?.name : undefined,
-      confidenceLevel: finalViolationType === 'no_id' ? 0.95 : undefined,
     };
 
     startTransition(async () => {
       const result = await handleViolation(input);
       if (result.success && result.data) {
+        setStatus(isMonitoring ? 'Monitoring...' : 'Paused');
+        setLastViolation(result.data.assessmentResult);
+        if (result.data.emailSent) {
+          toast({
+            title: 'Violation Detected!',
+            description: `AI assessment: ${result.data.assessmentResult}`,
+          });
+        }
+      } else {
+        setStatus('Error during assessment.');
+        toast({
+          title: 'Error',
+          description: result.error,
+          variant: 'destructive',
+        });
+      }
+    });
+  }, [isPending, isMonitoring, toast]);
+
+  React.useEffect(() => {
+    const getCameraPermission = async () => {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: true,
+        });
+        setHasCameraPermission(true);
+
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+        }
         setStatus('Monitoring...');
+      } catch (error) {
+        console.error('Error accessing camera:', error);
+        setHasCameraPermission(false);
+        setStatus('Camera permission denied.');
+        toast({
+          variant: 'destructive',
+          title: 'Camera Access Denied',
+          description:
+            'Please enable camera permissions in your browser settings to use this feature.',
+        });
+      }
+    };
+
+    getCameraPermission();
+  }, [toast]);
+
+  React.useEffect(() => {
+    if (isMonitoring && hasCameraPermission) {
+      setStatus('Monitoring...');
+      monitoringIntervalRef.current = setInterval(assessLiveFrame, 10000); // every 10 seconds
+    } else {
+      if (monitoringIntervalRef.current) {
+        clearInterval(monitoringIntervalRef.current);
+      }
+      setStatus('Paused');
+    }
+
+    return () => {
+      if (monitoringIntervalRef.current) {
+        clearInterval(monitoringIntervalRef.current);
+      }
+    };
+  }, [isMonitoring, hasCameraPermission, assessLiveFrame]);
+
+  const onSimulate = (
+    violationType: 'no_id' | 'unknown_person'
+  ) => {
+    let imageUri: string | null =
+      'https://picsum.photos/seed/violation-sim/400/300';
+    let student: Student | undefined = students.find(
+      s => s.id === selectedStudentId
+    );
+
+    setStatus(
+      `Simulating '${
+        violationType === 'no_id' ? 'No ID' : 'Unknown Person'
+      }'...`
+    );
+
+    setLastViolation(null);
+
+    const input: AssessViolationAndSendEmailInput = {
+      violationType: violationType,
+      imageUri: imageUri,
+      studentName: violationType === 'no_id' ? student?.name : undefined,
+      confidenceLevel: violationType === 'no_id' ? 0.95 : undefined,
+    };
+
+    startTransition(async () => {
+      const result = await handleViolation(input);
+      if (result.success && result.data) {
+        setStatus(isMonitoring ? 'Monitoring...' : 'Paused');
         setLastViolation(result.data.assessmentResult);
         toast({
           title: 'AI Assessment Complete',
@@ -140,17 +198,24 @@ export default function RealTimeMonitor() {
         </CardHeader>
         <CardContent>
           <div className="aspect-video w-full overflow-hidden rounded-md bg-muted">
-            <video ref={videoRef} className="h-full w-full object-cover" autoPlay muted playsInline />
+            <video
+              ref={videoRef}
+              className="h-full w-full object-cover"
+              autoPlay
+              muted
+              playsInline
+            />
             <canvas ref={canvasRef} className="hidden" />
           </div>
-            {hasCameraPermission === false && (
-                <Alert variant="destructive" className="mt-4">
-                <AlertTitle>Camera Access Required</AlertTitle>
-                <AlertDescription>
-                    Please allow camera access in your browser settings to use this feature.
-                </AlertDescription>
-                </Alert>
-            )}
+          {hasCameraPermission === false && (
+            <Alert variant="destructive" className="mt-4">
+              <AlertTitle>Camera Access Required</AlertTitle>
+              <AlertDescription>
+                Please allow camera access in your browser settings to use this
+                feature.
+              </AlertDescription>
+            </Alert>
+          )}
         </CardContent>
       </Card>
 
@@ -158,13 +223,17 @@ export default function RealTimeMonitor() {
         <CardHeader>
           <CardTitle>System Status & Actions</CardTitle>
           <CardDescription>
-            Simulate violations or use the live feed to test the AI system.
+            Live monitoring is active. You can also simulate specific
+            violations.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="flex items-center justify-between rounded-lg border p-3">
             <span className="font-medium">Status</span>
-            <span className="text-muted-foreground">{status}</span>
+            <span className="flex items-center gap-2 text-muted-foreground">
+              {isPending && <Loader2 className="h-4 w-4 animate-spin" />}
+              {status}
+            </span>
           </div>
 
           <div className="space-y-2">
@@ -198,17 +267,18 @@ export default function RealTimeMonitor() {
           )}
         </CardContent>
         <CardFooter className="flex flex-col gap-2">
-         <Button
+          <Button
             className="w-full"
-            onClick={() => onSimulate('live_capture')}
-            disabled={isPending || !hasCameraPermission}
+            onClick={() => setIsMonitoring(!isMonitoring)}
+            disabled={!hasCameraPermission}
+            variant={isMonitoring ? 'destructive' : 'default'}
           >
-            {isPending ? (
-              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+            {isMonitoring ? (
+              <CameraOff className="mr-2 h-4 w-4" />
             ) : (
-              <Camera className="mr-2 h-4 w-4" />
+              <Loader2 className="mr-2 h-4 w-4" />
             )}
-            Capture and Assess Violation
+            {isMonitoring ? 'Pause Monitoring' : 'Resume Monitoring'}
           </Button>
           <Button
             className="w-full"
@@ -216,11 +286,7 @@ export default function RealTimeMonitor() {
             onClick={() => onSimulate('no_id')}
             disabled={isPending}
           >
-            {isPending ? (
-              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-            ) : (
-              <Zap className="mr-2 h-4 w-4" />
-            )}
+            <Zap className="mr-2 h-4 w-4" />
             Simulate 'No ID' Violation
           </Button>
           <Button
@@ -229,11 +295,7 @@ export default function RealTimeMonitor() {
             onClick={() => onSimulate('unknown_person')}
             disabled={isPending}
           >
-            {isPending ? (
-              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-            ) : (
-              <Zap className="mr-2 h-4 w-4" />
-            )}
+            <Zap className="mr-2 h-4 w-4" />
             Simulate 'Unknown Person'
           </Button>
         </CardFooter>
