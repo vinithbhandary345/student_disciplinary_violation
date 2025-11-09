@@ -1,3 +1,40 @@
 {
-  "placeholderImages": []
+  "placeholderImages": [
+    {
+      "id": "student-1",
+      "description": "Photo of student Jane Doe",
+      "imageUrl": "https://images.unsplash.com/photo-1619431667975-e93b820cde63?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3w3NDE5ODJ8MHwxfHNlYXJjaHw5fHxzdHVkZW50JTIwcG9ydHJhaXR8ZW58MHx8fHwxNzYyNjc0OTI0fDA&ixlib=rb-4.1.0&q=80&w=1080",
+      "imageHint": "student portrait"
+    },
+    {
+      "id": "student-2",
+      "description": "Photo of student John Smith",
+      "imageUrl": "https://images.unsplash.com/photo-1517256673644-36ad11246d21?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3w3NDE5ODJ8MHwxfHNlYXJjaHw0fHxzdHVkZW50JTIwcG9ydHJhaXR8ZW58MHx8fHwxNzYyNjc0OTI0fDA&ixlib=rb-4.1.0&q=80&w=1080",
+      "imageHint": "student portrait"
+    },
+    {
+      "id": "student-3",
+      "description": "Photo of student Emily Jones",
+      "imageUrl": "https://images.unsplash.com/photo-1517841905240-472988babdf9?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3w3NDE5ODJ8MHwxfHNlYXJjaHw2fHxzdHVkZW50JTIwcG9ydHJhaXR8ZW58MHx8fHwxNzYyNjc0OTI0fDA&ixlib=rb-4.1.0&q=80&w=1080",
+      "imageHint": "student portrait"
+    },
+    {
+      "id": "camera-feed-1",
+      "description": "A view of a campus hallway",
+      "imageUrl": "https://images.unsplash.com/photo-1702952058716-1496a3c1e7f5?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3w3NDE5ODJ8MHwxfHNlYXJjaHw0fHxjYW1wdXMlMjBoYWxsd2F5fGVufDB8fHx8MTc2MjcwMzg1MHww&ixlib=rb-4.1.0&q=80&w=1080",
+      "imageHint": "campus hallway"
+    },
+    {
+      "id": "violation-1",
+      "description": "Captured image of a student without an ID card",
+      "imageUrl": "https://images.unsplash.com/photo-1635467392233-21404af988ce?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3w3NDE5ODJ8MHwxfHNlYXJjaHw3fHxwZXJzb24lMjB3YWxraW5nfGVufDB8fHx8MTc2MjY5NzQ3MXww&ixlib=rb-4.1.0&q=80&w=1080",
+      "imageHint": "person walking"
+    },
+    {
+      "id": "violation-2",
+      "description": "Captured image of an unknown person",
+      "imageUrl": "https://images.unsplash.com/photo-1761099292603-24c07ebc4614?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3w3NDE5ODJ8MHwxfHNlYXJjaHwyfHxwZXJzb24lMjBibHVycmVkfGVufDB8fHx8MTc2MjcwMzg1MHww&ixlib=rb-4.1.0&q=80&w=1080",
+      "imageHint": "person blurred"
+    }
+  ]
 }
