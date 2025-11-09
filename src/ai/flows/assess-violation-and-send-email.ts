@@ -13,7 +13,7 @@ import {z} from 'genkit';
 import {sendEmail} from '@/services/email-service';
 
 const AssessViolationAndSendEmailInputSchema = z.object({
-  violationType: z.enum(['no_id', 'unknown_person']).describe('The type of violation detected: no_id or unknown_person.'),
+  violationType: z.enum(['no_id', 'unknown_person', 'live_capture']).describe('The type of violation detected: no_id, unknown_person, or live_capture.'),
   imageUri: z.string().describe('The data URI of the image containing the potential violation.'),
   studentName: z.string().optional().describe('The name of the student, if recognized.'),
   confidenceLevel: z.number().optional().describe('The confidence level of the face recognition, if available.'),
@@ -50,6 +50,8 @@ const assessViolationPrompt = ai.definePrompt({
     }),
   },
   prompt: `You are an AI assistant tasked with assessing the severity of potential ID card violations in a college campus setting. Your goal is to minimize false positives by considering factors like image quality, clarity, and the likelihood of an actual violation.
+
+For 'live_capture' violation types, analyze the image to determine if a violation (like no ID card or an unrecognized person) is occurring.
 
 You are provided with the following information:
 - Violation Type: {{{violationType}}}
